@@ -64,12 +64,12 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "24.13.3",
     "@types/pg": "8.23.1",
-    "@vitest/coverage-v8": "5.0.3",
-    "eslint": "10.15.0",
-    "prettier": "3.9.6",
-    "tsx": "4.23.13",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.73.0",
-    "vitest": "5.0.3"
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
   }
 }
