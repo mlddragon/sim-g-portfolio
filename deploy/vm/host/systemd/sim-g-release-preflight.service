@@ -1,0 +1,12 @@
+# Pulls and checks the staged release and runs the root probe; changes
+# nothing users see (deploy/vm/host/bin/sim-g-release-window.sh).
+[Unit]
+Description=SIM-G release preflight
+Requires=docker.service sim-g-firewall.service
+After=docker.service sim-g-firewall.service sim-g-postgres.service sim-g-gateway.service
+
+[Service]
+Type=oneshot
+# Up to four 10-minute pulls and a 5-minute probe, done before the switch.
+TimeoutStartSec=29min
+ExecStart=/bin/bash /etc/sim-g/bin/sim-g-host-env.sh /etc/sim-g/bin/sim-g-release-window.sh preflight

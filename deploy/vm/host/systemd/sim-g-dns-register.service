@@ -1,0 +1,16 @@
+# Points a development VM's own DNS name at its address at boot
+# (deploy/vm/host/bin/sim-g-dns-register.sh), before the ingress certificate
+# needs the name; does nothing on production. It runs no container and reads
+# no host settings. A failure retries, so a slow network at boot only delays it.
+[Unit]
+Description=SIM-G development DNS registration
+Wants=network-online.target
+After=network-online.target
+Before=sim-g-certificate.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /etc/sim-g/bin/sim-g-dns-register.sh
+Restart=on-failure
+RestartSec=30s

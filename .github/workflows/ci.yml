@@ -1,0 +1,221 @@
+name: CI
+
+# Every push to main runs CI: Deploy waits for that run and the promotion
+# evidence gate names it (a successful push run of the source commit). A push
+# that changes only prose since the last deployed commit (the same rule and
+# paths Deploy uses to leave development alone, scripts/deploy/deploy-scope.sh)
+# runs Verify alone: Deploy builds nothing for it, and Deploy refuses to build
+# any commit whose run skipped the other jobs (owner ruling 2026-12-17, to stay
+# within the monthly Actions minutes). Re-running all jobs of such a run runs
+# every job. Pull requests that change nothing but prose skip CI; Secret scan
+# still checks their secrets and formatting. Keep the push trigger free of path
+# filters.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      - 'deploy/promotion/production.json'
+
+permissions:
+  contents: read
+  # The push scope below reads Deploy's release artifacts and runs.
+  actions: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      container: ${{ steps.scope.outputs.container }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          # A pull request's merge commit and its base, for the scope below.
+          fetch-depth: 2
+
+      # A push to main runs every job unless Deploy's own scope says it
+      # changes only prose since the last deployed commit (anything in doubt
+      # deploys, and so runs every job); a re-run always runs every job.
+      # A pull request runs the PostgreSQL and Terraform jobs, and the
+      # Container image job when it touches anything that job builds, runs or
+      # scans: the image's inputs (not src/, which this job compiles and
+      # tests), the VM's PostgreSQL, edge and backup files, their check
+      # scripts, the Terraform Trivy scans, and this workflow.
+      - name: Decide the checks' scope
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.sha }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" != pull_request ]]; then
+            if [[ "${GITHUB_RUN_ATTEMPT}" == 1 ]] &&
+              [[ "$(bash scripts/deploy/deploy-scope.sh)" == deploy=false ]]; then
+              echo "full=false" >>"${GITHUB_OUTPUT}"
+              echo "container=false" >>"${GITHUB_OUTPUT}"
+              echo "Only Verify runs: this push changes only prose since the last deployed commit, so Deploy builds nothing. Re-run all jobs to run every check." >>"${GITHUB_STEP_SUMMARY}"
+            else
+              echo "full=true" >>"${GITHUB_OUTPUT}"
+              echo "container=true" >>"${GITHUB_OUTPUT}"
+            fi
+            exit 0
+          fi
+          echo "full=true" >>"${GITHUB_OUTPUT}"
+          pattern='^(Dockerfile|\.dockerignore|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig\.json|tsconfig\.build\.json|config/policy/.*|migrations/.*|deploy/vm/.*|infra/.*|scripts/check-container\.sh|scripts/check-backup-roundtrip\.sh|scripts/check-backup-rpo\.sh|scripts/check-edge\.sh|scripts/backup-check/.*|scripts/edge-check/.*|\.github/workflows/ci\.yml)$'
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          if grep -qE "${pattern}" <<<"${changed}"; then
+            echo "container=true" >>"${GITHUB_OUTPUT}"
+          else
+            echo "container=false" >>"${GITHUB_OUTPUT}"
+            echo "Container checks skipped: this pull request changes none of their inputs; the push to main runs them." >>"${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          version: 11.19.0
+          runtime: node@24.19.0
+          cache: true
+          require-lockfile: true
+
+      - name: Verify locked policy
+        run: pnpm policy:verify
+
+      - name: Verify repository
+        run: pnpm verify
+
+      # The automated acceptance suite (PLAN Task 14); the promotion evidence
+      # gate relies on CI having run it for the promoted commit.
+      - name: Acceptance
+        run: pnpm test:acceptance
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level=high
+
+  postgres:
+    name: PostgreSQL integration
+    needs: verify
+    if: needs.verify.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TEST_DATABASE_URL: postgresql://gateway_test:gateway-test-${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:5432/family_brain_gateway_test
+    services:
+      postgres:
+        image: postgres:17.11-alpine
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: gateway_ci_admin
+          POSTGRES_PASSWORD: gateway-ci-admin-${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gateway_ci_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Install pnpm and Node.js
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2.1.0
+        with:
+          version: 11.19.0
+          runtime: node@24.19.0
+          cache: true
+          require-lockfile: true
+
+      - name: Provision least-privilege test database
+        env:
+          POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+          GATEWAY_TEST_PASSWORD: gateway-test-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          docker exec "$POSTGRES_CONTAINER_ID" psql \
+            --username gateway_ci_admin \
+            --dbname postgres \
+            --set ON_ERROR_STOP=1 \
+            --command "CREATE ROLE gateway_test LOGIN PASSWORD '$GATEWAY_TEST_PASSWORD' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;"
+          docker exec "$POSTGRES_CONTAINER_ID" createdb \
+            --username gateway_ci_admin \
+            --owner gateway_test \
+            family_brain_gateway_test
+
+      - name: Apply migrations twice
+        run: |
+          pnpm db:migrate:test
+          pnpm db:migrate:test
+
+      - name: Run PostgreSQL integration tests
+        run: pnpm test:integration
+
+  terraform:
+    name: Terraform
+    needs: verify
+    if: needs.verify.outputs.full == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.0
+          terraform_wrapper: false
+
+      # Mocked providers only: no credentials, project or state backend.
+      - name: Format, validate and plan
+        run: bash scripts/check-infrastructure.sh
+
+      # The rendered cloud-config, the systemd units and the host scripts, in
+      # a throwaway container with stubbed docker, iptables and disk tools.
+      - name: VM host layer
+        run: bash scripts/check-vm-host.sh
+
+  container:
+    name: Container image
+    needs: verify
+    # Every push to main that Deploy may build runs this job, because Deploy
+    # and the Promote evidence gate rely on that run (Deploy checks that it
+    # ran); a pull request runs it when Verify passed and found container
+    # inputs changed.
+    if: needs.verify.outputs.container == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Build, smoke-test and scan
+        run: bash scripts/check-container.sh family-brain-gateway:ci
+
+      # Synthetic data only: socket-only PostgreSQL, peer-authenticated
+      # migrations, encrypted backup, no-overwrite upload, restore and counts.
+      - name: Backup and restore round trip
+        run: bash scripts/check-backup-roundtrip.sh family-brain-gateway:ci
+      # Recovery point investigation, section 12: a lost database recovered
+      # within one (scaled) 15-minute interval, through isolated validation.
+      # The real pinned nginx with the VM's rendered configuration: request
+      # limits before the upstream, forged forwarding headers, TLS names and
+      # port 80.
+      - name: Ingress (nginx) checks
+        timeout-minutes: 5
+        run: bash scripts/check-edge.sh
+      - name: Recovery point (RPO) test
+        timeout-minutes: 10
+        run: bash scripts/check-backup-rpo.sh family-brain-gateway:ci

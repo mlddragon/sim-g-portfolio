@@ -1,0 +1,90 @@
+name: Promote
+
+# Production promotion (VM design section 10): by hand, from main, in the
+# production GitHub environment, whose required reviewers approve first. The
+# evidence gate checks the promotion record on main (the dev-validated
+# digests, a passing CI run of their source commit, a manual-readiness
+# record), then production's deployer copies those exact digests from the
+# dev repository and writes the production pointer. Workload
+# identity federation in production accepts only this workflow, on main, in
+# that environment, from a manual dispatch (infra/google/modules/vm/
+# federation.tf). Promotion never rebuilds.
+on:
+  workflow_dispatch:
+    inputs:
+      # When the VM may deploy it (docs/runbooks/overnight-releases.md):
+      # window = the Saturday 1:00 AM window; now = within minutes (the
+      # emergency path, the owner's typed OK); hold = never (cancels a
+      # staged release). Production runs the release window since its
+      # host layer was installed on 2026-12-10, so window is the default.
+      when:
+        description: When production deploys this release
+        type: choice
+        options: [now, window, hold]
+        default: window
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-production
+  cancel-in-progress: false
+
+jobs:
+  production:
+    name: Promote to production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: exit 1
+
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          # The evidence gate compares migrations with the previous record.
+          fetch-depth: 0
+
+      - name: Check the promotion evidence
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIM_G_WHEN: ${{ inputs.when }}
+        run: |
+          {
+            echo 'images<<EOF'
+            bash scripts/deploy/check-promotion-evidence.sh
+            echo 'EOF'
+          } >>"${GITHUB_OUTPUT}"
+
+      - name: Authenticate with workload identity federation
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 1200s
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Copy the exact digests and point
+        env:
+          SIM_G_SOURCE_REGISTRY: ${{ vars.SIM_G_SOURCE_REGISTRY }}
+          SIM_G_REGISTRY: ${{ vars.SIM_G_REGISTRY }}
+          SIM_G_DEPLOY_BUCKET: ${{ vars.SIM_G_DEPLOY_BUCKET }}
+          SIM_G_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SIM_G_IMAGES: ${{ steps.evidence.outputs.images }}
+          SIM_G_WHEN: ${{ inputs.when }}
+          # Production's gateway configuration, shipped with the release
+          # (overnight releases, part 3). Empty until the owner sets the
+          # secret, after production's host layer reads it.
+          SIM_G_GATEWAY_CONFIG: ${{ secrets.SIM_G_GATEWAY_CONFIG }}
+        run: bash scripts/deploy/promote-images.sh >>"${GITHUB_STEP_SUMMARY}"

@@ -1,0 +1,9 @@
+# Reports disk usage above 80 % on either disk
+# (deploy/vm/host/bin/sim-g-disk-usage.sh). It runs no container and reads
+# no host settings.
+[Unit]
+Description=SIM-G disk usage check
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /etc/sim-g/bin/sim-g-disk-usage.sh

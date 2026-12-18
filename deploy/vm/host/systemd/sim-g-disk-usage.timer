@@ -1,0 +1,8 @@
+# Every 15 minutes, offset from the backup timers.
+[Unit]
+Description=15-minute SIM-G disk usage check
+
+[Timer]
+OnCalendar=*:03/15
+AccuracySec=1s
+Persistent=false

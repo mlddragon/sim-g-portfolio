@@ -1,0 +1,200 @@
+{
+  "environment": "production",
+  "secrets": {
+    "provider": "google_secret_manager",
+    "projectNumber": "100000000002",
+    "bindings": {
+      "database_production": "family-brain-database-url",
+      "notion_production": "family-brain-notion-token",
+      "github_production": "family-brain-github-app-key",
+      "chatgpt_client_secret_hash_production": "family-brain-chatgpt-client-secret-hash",
+      "google_oauth_client_secret_production": "family-brain-google-oauth-client-secret",
+      "fetch_reference_key_production": "family-brain-fetch-reference-key"
+    }
+  },
+  "server": {
+    "port": 8080,
+    "logLevel": "info"
+  },
+  "database": {
+    "connectionSecret": {
+      "environment": "production",
+      "name": "database_production"
+    }
+  },
+  "fetchReferences": {
+    "keySecret": {
+      "environment": "production",
+      "name": "fetch_reference_key_production"
+    }
+  },
+  "identity": {
+    "issuer": "https://accounts.google.com",
+    "audience": "REPLACE-prod-oauth-client-id.apps.googleusercontent.com",
+    "hostedDomain": "example.invalid"
+  },
+  "chatgptConnector": {
+    "environment": "production",
+    "issuer": "https://brain.example.invalid",
+    "resource": "https://brain.example.invalid/mcp",
+    "chatgptClient": {
+      "clientId": "fbg-chatgpt-prod-01",
+      "redirectUri": "https://chatgpt.com/connector/oauth/REPLACE-callback-id",
+      "clientSecretHash": {
+        "environment": "production",
+        "name": "chatgpt_client_secret_hash_production"
+      }
+    },
+    "googleClientSecret": {
+      "environment": "production",
+      "name": "google_oauth_client_secret_production"
+    }
+  },
+  "policy": {
+    "executablePolicy": {
+      "environment": "production",
+      "reference": "config://production/policy"
+    },
+    "governanceSource": {
+      "environment": "production",
+      "reference": "governance://production/canonical"
+    },
+    "projectRegistry": {
+      "environment": "production",
+      "reference": "registry://production/projects"
+    }
+  },
+  "providers": {
+    "notion": {
+      "machineIdentity": {
+        "environment": "production",
+        "id": "notion-integration-sim-g-production"
+      },
+      "credential": {
+        "environment": "production",
+        "kind": "secret",
+        "name": "notion_production"
+      },
+      "roots": [
+        {
+          "environment": "production",
+          "container": "family_shared",
+          "object": {
+            "kind": "data_source",
+            "id": "00000000-0000-4000-8000-0000000000b1"
+          },
+          "displayPath": "Family Brain / Family Shared",
+          "mutationPropertyIds": {
+            "title": "title",
+            "operationMarker": "REPLACE-family-marker-property-id",
+            "contentType": "REPLACE-family-type-property-id",
+            "contentHash": "REPLACE-family-hash-property-id"
+          }
+        },
+        {
+          "environment": "production",
+          "container": "parent_and_stewardship",
+          "object": {
+            "kind": "data_source",
+            "id": "00000000-0000-4000-8000-0000000000b2"
+          },
+          "displayPath": "Family Brain / Parent and Stewardship",
+          "mutationPropertyIds": {
+            "title": "title",
+            "operationMarker": "REPLACE-parent-marker-property-id",
+            "contentType": "REPLACE-parent-type-property-id",
+            "contentHash": "REPLACE-parent-hash-property-id"
+          }
+        },
+        {
+          "environment": "production",
+          "container": "protected",
+          "object": {
+            "kind": "data_source",
+            "id": "00000000-0000-4000-8000-0000000000b3"
+          },
+          "displayPath": "Family Brain / Protected",
+          "mutationPropertyIds": {
+            "title": "title",
+            "operationMarker": "REPLACE-protected-marker-property-id",
+            "contentType": "REPLACE-protected-type-property-id",
+            "contentHash": "REPLACE-protected-hash-property-id"
+          }
+        }
+      ],
+      "familyInbox": {
+        "environment": "production",
+        "dataSourceId": "00000000-0000-4000-8000-0000000000b9",
+        "propertyIds": {
+          "title": "title",
+          "approvalRequestId": "REPLACE-approval-request-id",
+          "operationId": "REPLACE-operation-id",
+          "requestId": "REPLACE-request-id",
+          "requestedBy": "REPLACE-requested-by",
+          "action": "REPLACE-action",
+          "safeTargetDescription": "REPLACE-safe-target",
+          "status": "REPLACE-status",
+          "safeResolutionReason": "REPLACE-safe-reason"
+        },
+        "statusOptionIds": {
+          "pending": "REPLACE-option-pending",
+          "approved": "REPLACE-option-approved",
+          "declined": "REPLACE-option-declined",
+          "cancelled": "REPLACE-option-cancelled",
+          "superseded": "REPLACE-option-superseded",
+          "impossible": "REPLACE-option-impossible"
+        }
+      }
+    },
+    "drive": {
+      "machineIdentity": {
+        "environment": "production",
+        "id": "fbg-drive@replace-prod-project.iam.gserviceaccount.com"
+      },
+      "credential": {
+        "environment": "production",
+        "kind": "workload_identity",
+        "name": "drive_production"
+      },
+      "roots": [
+        {
+          "environment": "production",
+          "container": "family_shared",
+          "folderId": "REPLACE-family-shared-folder-id",
+          "sharedDriveId": "REPLACE-brain-shared-drive-id",
+          "displayPath": "Family Brain / Family Shared"
+        },
+        {
+          "environment": "production",
+          "container": "parent_and_stewardship",
+          "folderId": "REPLACE-parent-folder-id",
+          "sharedDriveId": "REPLACE-brain-shared-drive-id",
+          "displayPath": "Family Brain / Parent and Stewardship"
+        },
+        {
+          "environment": "production",
+          "container": "protected",
+          "folderId": "REPLACE-protected-folder-id",
+          "sharedDriveId": "REPLACE-brain-shared-drive-id",
+          "displayPath": "Family Brain / Protected"
+        }
+      ]
+    },
+    "github": {
+      "machineIdentity": {
+        "environment": "production",
+        "id": "github-app-sim-g-production"
+      },
+      "credential": {
+        "environment": "production",
+        "kind": "secret",
+        "name": "github_production"
+      },
+      "projectRegistry": {
+        "environment": "production",
+        "reference": "registry://production/projects"
+      }
+    }
+  },
+  "requireChatgptConnector": true
+}

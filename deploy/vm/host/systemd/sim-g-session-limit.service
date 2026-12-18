@@ -1,0 +1,9 @@
+# Powers a development VM off once it sits idle or passes its session limit
+# (deploy/vm/host/bin/sim-g-session-limit.sh); does nothing on production.
+# It runs no container and reads no host settings.
+[Unit]
+Description=SIM-G development idle and session limit
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /etc/sim-g/bin/sim-g-session-limit.sh

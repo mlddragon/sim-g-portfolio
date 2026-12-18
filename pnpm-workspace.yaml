@@ -1,0 +1,19 @@
+allowBuilds:
+  # Required by the pinned Vite/Vitest toolchain to verify/select its native
+  # platform binary. No other dependency lifecycle scripts are approved.
+  esbuild: true
+  # The Secret Manager client works without protobufjs lifecycle scripts.
+  protobufjs: false
+overrides:
+  # Security overrides for transitive pins (Dependabot triage, 2026-11-22).
+  # googleapis-common 8 and gcp-metadata 8 pin gaxios 7.1.3, whose unused
+  # rimraf dependency drags in vulnerable glob, minimatch and brace-expansion
+  # 2; gaxios 7.3.1 drops rimraf. Remove once the Google clients move on.
+  gaxios@7.1.3: 7.3.1
+  # Dev-only test toolchain: vite 8.2.4 and source-map-js 1.2.2 carry fixes.
+  vite@>=8.2.0 <8.2.4: 8.2.4
+  source-map-js@<1.2.2: 1.2.4
+# pdfjs-dist renders pages through an optional native canvas; SIM-G only
+# extracts text, so the native binary is never installed.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'

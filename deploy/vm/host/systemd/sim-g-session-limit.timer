@@ -1,0 +1,9 @@
+# Every 5 minutes (owner decision 2026-12-13), offset from the disk-usage
+# timer and the quarter-hour backups.
+[Unit]
+Description=5-minute SIM-G development idle and session limit check
+
+[Timer]
+OnCalendar=*:02/5
+AccuracySec=1s
+Persistent=false

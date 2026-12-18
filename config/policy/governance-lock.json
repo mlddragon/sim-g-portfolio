@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "executablePolicy": {
+    "version": "family-brain-v1.3.0",
+    "contentSha256": "288e7844b53d5673918bcddda8e643e3a584b66ef19291279e72953955fab6b7"
+  },
+  "canonicalGovernance": {
+    "bindingStatus": "pending",
+    "version": "canonical-governance-v1-pending",
+    "contentSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "canonicalMarker": "PENDING_DEV_GOVERNANCE_BINDING",
+    "sourceReferenceEnvironmentVariable": "FAMILY_BRAIN_GOVERNANCE_SOURCE_REF"
+  }
+}

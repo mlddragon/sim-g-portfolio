@@ -1,0 +1,149 @@
+schemaVersion: 1
+version: family-brain-v1.3.0
+correctionWindowMs: 900000
+elevationTtlMs: 300000
+
+roleScopes:
+  owner_operator:
+    - family_shared
+    - parent_and_stewardship
+    - governance
+    - security
+    - legal
+    - business
+    - personal
+  parent_steward:
+    - family_shared
+    - parent_and_stewardship
+    - legal
+    - business
+    - personal
+  family_participant:
+    - family_shared
+    - personal
+
+roleOperations:
+  owner_operator:
+    - search_brain
+    - fetch_record
+    - persist_knowledge
+    - update_record
+    - append_to_record
+    - delete_record
+    - list_approvals
+    - resolve_approval
+  parent_steward:
+    - search_brain
+    - fetch_record
+    - persist_knowledge
+    - update_record
+    - append_to_record
+    - delete_record
+    - list_approvals
+    - resolve_approval
+  family_participant:
+    - search_brain
+    - fetch_record
+    - persist_knowledge
+    - update_record
+    - append_to_record
+    - delete_record
+
+controlPlaneScopes:
+  - governance
+  - security
+
+protectedMutationScopes:
+  - legal
+
+# Owner decision 2026-10-22: original evidence under legal hold is immutable
+# through the gateway. New evidence and commentary are separate linked records.
+legalHoldEvidence: immutable
+
+routing:
+  notionRecordTypes:
+    - structured_record
+    - knowledge
+    - decision
+    - procedure
+  driveRecordTypes:
+    - source_document
+    - file_artifact
+    - legal_record
+  containers:
+    notion:
+      family_shared: notion.family_shared
+      parent_and_stewardship: notion.parent_and_stewardship
+      restricted: notion.restricted
+      protected: notion.protected
+    drive:
+      family_shared: drive.family_shared
+      parent_and_stewardship: drive.parent_and_stewardship
+      restricted: drive.restricted
+      protected: drive.protected
+
+# Owner decision 2026-10-24: record policy for each governed routing container,
+# identical for Notion and Drive. The generic restricted container is not
+# registered; narrowly authorized restricted roots will be defined separately.
+containerPolicies:
+  family_shared:
+    scope: family_shared
+    sensitivity: family_shared
+    protectedClass: none
+  parent_and_stewardship:
+    scope: parent_and_stewardship
+    sensitivity: parent_and_stewardship
+    protectedClass: none
+  protected:
+    scope: legal
+    sensitivity: protected
+    protectedClass: protected
+  # Owner decision 2026-11-21 (Brain adoption amendment, section 3.1 and
+  # decision B1): read areas over the existing Brain. They are not routing
+  # destinations; writes into them need their own approved slice.
+  governance:
+    scope: governance
+    sensitivity: restricted
+    protectedClass: governance
+  business:
+    scope: business
+    sensitivity: restricted
+    protectedClass: none
+  personal:
+    scope: personal
+    sensitivity: restricted
+    protectedClass: none
+  # Security review SR-4 (2026-11-22): the People container that holds the
+  # personal sections. It has no readers: a page under it that is not under a
+  # registered personal root resolves to no one.
+  people:
+    scope: personal
+    sensitivity: restricted
+    protectedClass: none
+
+# Owner decision 2026-11-21: each personal:<principal> area is readable and
+# writable only by that principal. No operator or parent override through the
+# gateway; a parent's safety review is a later, separately approved slice.
+personalAreaAccess: owner_only
+
+# Security review SR-14 (2026-11-22): the principals that may own a personal
+# area. A personal:<principal> root naming anyone else refuses to start.
+personalAreaOwners: [operator, steward, participant]
+
+# Security review SR-4 (2026-11-22), reviewed nesting table: which area's root
+# may sit directly inside which area's root (its nearest registered ancestor).
+# Anything unlisted is refused at startup and by the scheduled check. A root
+# may also sit at the top of the tree, or inside another root of its own area
+# (a personal section only inside the same person's), never with legal hold
+# inside it lifted. Personal sections are leaves. B2 (engineering ruling):
+# Family & Household is a parent_and_stewardship root holding Family Shared
+# and the People container, so pages placed directly under it are
+# Parent & Stewardship.
+areaNesting:
+  family_shared: [parent_and_stewardship]
+  parent_and_stewardship: []
+  protected: [family_shared, parent_and_stewardship]
+  governance: []
+  business: []
+  people: [parent_and_stewardship]
+  personal: [people]

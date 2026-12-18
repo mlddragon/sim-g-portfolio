@@ -1,0 +1,11 @@
+# The weekly release window's preflight: Saturday 00:30 America/New_York
+# (owner, 2026-12-10), 30 minutes before the switch. systemd follows daylight
+# saving with the zone name; the changes fall on Sundays, never in the window.
+# A missed window (the VM was down) is skipped, never run late.
+[Unit]
+Description=Weekly SIM-G release preflight
+
+[Timer]
+OnCalendar=Sat *-*-* 00:30:00 America/New_York
+AccuracySec=1s
+Persistent=false

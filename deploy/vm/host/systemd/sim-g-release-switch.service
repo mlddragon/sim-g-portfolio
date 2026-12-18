@@ -1,0 +1,13 @@
+# Deploys the staged release, runs the smoke checks and rolls back past the
+# 10-minute outage limit (deploy/vm/host/bin/sim-g-release-window.sh).
+[Unit]
+Description=SIM-G release switch
+Requires=docker.service sim-g-firewall.service
+After=docker.service sim-g-firewall.service sim-g-postgres.service sim-g-gateway.service sim-g-release-preflight.service
+
+[Service]
+Type=oneshot
+# Backup, migrations and restarts, 10 minutes of smoke, then at most a
+# 15-minute rollback: done well before 02:00.
+TimeoutStartSec=55min
+ExecStart=/bin/bash /etc/sim-g/bin/sim-g-host-env.sh /etc/sim-g/bin/sim-g-release-window.sh switch

@@ -1,0 +1,69 @@
+# Committed, non-secret structure of each environment's Brain area map
+# (security review SR-14, 2026-11-22). It lists, per provider, which areas
+# have roots and their keys; provider IDs stay in the VM configuration. When
+# an environment has a section here, the gateway refuses to start unless the
+# VM configuration matches it exactly, and `pnpm policy:verify --config
+# <file>` checks a configuration file the same way. Add or change a section
+# in a reviewed change before changing the VM configuration.
+schemaVersion: 1
+environments:
+  # Gate G3 (2026-11-25): the real Brain's page tree joins the three launch
+  # databases, which keep their unkeyed references until they are retired
+  # (amendment 5.6). Family & Household is the Parent & Stewardship root
+  # (B2 shape); Family Shared, Legal Holds and People sit inside it.
+  production:
+    notion:
+      - area: family_shared
+      - area: family_shared
+        key: family-shared
+      - area: parent_and_stewardship
+      - area: parent_and_stewardship
+        key: family-household
+      - area: protected
+      - area: protected
+        key: legal-holds
+      - area: governance
+      - area: business
+      - area: people
+      - area: personal:operator
+      - area: personal:steward
+      - area: personal:participant
+    # The unkeyed roots are the launch folders on the Brain scaffold drive
+    # (decision D5). The keyed roots are top-level folders on the family's
+    # real shared drives (owner decision 2026-12-06): Family_Shared for the
+    # family areas, with Legal_Holds nested in Parent_Stewardship as the
+    # protected root, and Family_Business for business.
+    drive:
+      - area: family_shared
+      - area: family_shared
+        key: household-reference
+      - area: family_shared
+        key: home-property
+      - area: family_shared
+        key: activities-projects
+      - area: family_shared
+        key: shared-documents
+      - area: family_shared
+        key: family-archive
+      - area: parent_and_stewardship
+      - area: parent_and_stewardship
+        key: parent-stewardship
+      - area: protected
+      - area: protected
+        key: legal-holds
+      - area: business
+        key: corporate
+      - area: business
+        key: finance-tax
+      - area: business
+        key: operations
+      - area: business
+        key: brands-projects
+      - area: business
+        key: contracts-vendors
+      - area: business
+        key: insurance
+      - area: business
+        key: licenses-compliance
+      - area: business
+        key: business-archive

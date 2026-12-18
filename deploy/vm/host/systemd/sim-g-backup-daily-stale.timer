@@ -1,0 +1,9 @@
+# Hourly. A daily backup older than 26 hours is reported within the hour
+# after it becomes stale, and again every hour until a daily backup succeeds.
+[Unit]
+Description=Hourly SIM-G daily backup staleness check
+
+[Timer]
+OnCalendar=*:45
+AccuracySec=1min
+Persistent=false

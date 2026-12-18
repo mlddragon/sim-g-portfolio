@@ -1,0 +1,161 @@
+name: Deploy
+
+# Development only, from main after CI has passed for the exact commit (VM
+# design section 10, PLAN Task 13): automatically when CI succeeds on a push
+# to main, or by hand (owner ruling 2026-11-04, development only). The
+# development GitHub environment holds the variables below. Workload identity
+# federation accepts only this workflow, on main, in that environment, from
+# those two events (infra/google/modules/vm/federation.tf); the other
+# environment accepts only a manual dispatch of promote.yml.
+#
+# Development runs on demand (owner decision 2026-12-13): it powers itself off
+# after 30 idle minutes, and this workflow starts it, as each building run
+# begins (it boots while the images build), or alone when a run started by
+# hand sets "wake" (nothing is built). The deployer may only read that VM's
+# status and start it (infra/google/modules/vm/on-demand.tf).
+on:
+  workflow_dispatch:
+    inputs:
+      wake:
+        description: Only start development (it sleeps when idle); build nothing
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-development
+  cancel-in-progress: false
+
+jobs:
+  development:
+    name: Deploy to development
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # An automatic run needs CI's own success on a push to main in this
+    # repository; a pull request or a fork's branch named main never deploys.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    environment: development
+    env:
+      # CI's commit, not whatever main points to when this run starts.
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: exit 1
+
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
+
+      - name: Require passing CI for this exact commit
+        if: ${{ !inputs.wake }}
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read -r conclusion run_id < <(gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml \
+            --commit "${DEPLOY_SHA}" --branch main --event push --limit 1 \
+            --json conclusion,databaseId --jq '.[0] // {} | "\(.conclusion // "none") \(.databaseId // 0)"')
+          if [[ "${conclusion}" != success ]]; then
+            echo "CI has not passed for ${DEPLOY_SHA} on main" >&2
+            exit 1
+          fi
+          echo "run_id=${run_id}" >>"${GITHUB_OUTPUT}"
+
+      # Development runs what the other environment runs between releases
+      # (owner ruling 2026-12-10), and every build gives new digests, so a
+      # commit that changes only prose since the last deploy (CI's own
+      # pull-request skip list) leaves development where it is. A run started
+      # by hand always builds, unless it only wakes development.
+      - name: Skip a commit main has moved past, or one that changes only prose
+        if: ${{ !inputs.wake }}
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [[ "${tip}" != "${DEPLOY_SHA}" ]]; then
+            echo "main is at ${tip}; its own run deploys it" >>"${GITHUB_STEP_SUMMARY}"
+            echo "deploy=false" >>"${GITHUB_OUTPUT}"
+          else
+            bash scripts/deploy/deploy-scope.sh >>"${GITHUB_OUTPUT}"
+          fi
+
+      # CI runs Verify alone for a push that changes only prose since the
+      # last deployed commit (ci.yml). Should this run build such a commit
+      # anyway (started by hand, or the scope changed in between), refuse:
+      # every build, and so every promotion source, has CI's full checks.
+      # Re-running all jobs of that CI run runs them, and then deploys.
+      - name: Refuse a build whose CI skipped the full checks
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN_ID: ${{ steps.ci.outputs.run_id }}
+        run: |
+          container="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CI_RUN_ID}/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "Container image") | .conclusion] | first // "none"')"
+          if [[ "${container}" != success ]]; then
+            echo "CI run ${CI_RUN_ID} for ${DEPLOY_SHA} did not run the full checks (Container image: ${container}); re-run all of its jobs to deploy it" >&2
+            exit 1
+          fi
+
+      - name: Authenticate with workload identity federation
+        if: steps.current.outputs.deploy == 'true' || inputs.wake
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 1200s
+          create_credentials_file: false
+          export_environment_variables: false
+
+      # Before the build, so development boots while the images build; its
+      # deploy watcher then picks the new build up from the pointer.
+      - name: Start development
+        if: steps.current.outputs.deploy == 'true' || inputs.wake
+        env:
+          SIM_G_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SIM_G_DEVELOPMENT_INSTANCE: ${{ vars.SIM_G_DEVELOPMENT_INSTANCE }}
+          SIM_G_WAKE: ${{ inputs.wake || false }}
+        run: bash scripts/deploy/start-development.sh >>"${GITHUB_STEP_SUMMARY}"
+
+      - name: Build, push and point
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          SIM_G_REGISTRY: ${{ vars.SIM_G_REGISTRY }}
+          SIM_G_DEPLOY_BUCKET: ${{ vars.SIM_G_DEPLOY_BUCKET }}
+          SIM_G_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          SIM_G_CI_RUN_ID: ${{ steps.ci.outputs.run_id }}
+          SIM_G_RELEASE_FILE: ${{ runner.temp }}/sim-g-release.json
+        run: bash scripts/deploy/push-images.sh >>"${GITHUB_STEP_SUMMARY}"
+
+      # The digests, commit and CI run, readable with GitHub access alone, so
+      # the promotion record needs no cloud sign-in
+      # (scripts/deploy/write-promotion-record.sh). Digests are not secret.
+      - name: Publish the release digests
+        if: steps.current.outputs.deploy == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sim-g-release
+          path: ${{ runner.temp }}/sim-g-release.json
+          if-no-files-found: error
+          retention-days: 90

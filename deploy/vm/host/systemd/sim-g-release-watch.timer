@@ -1,0 +1,10 @@
+# The weekly release watch hour: Saturday 01:15 to 02:15 America/New_York
+# (owner, 2026-12-10). It watches only a switch that completed; a switch
+# still running at 01:15 delays it (the service orders after the switch).
+[Unit]
+Description=Weekly SIM-G release watch hour
+
+[Timer]
+OnCalendar=Sat *-*-* 01:15:00 America/New_York
+AccuracySec=1s
+Persistent=false

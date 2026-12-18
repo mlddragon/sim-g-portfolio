@@ -1,0 +1,12 @@
+# Smoke and canary every 5 minutes until 02:15, grades Tester's 01:30-01:50
+# round and rolls back on failure (deploy/vm/host/bin/sim-g-release-window.sh).
+[Unit]
+Description=SIM-G release watch hour
+Requires=docker.service sim-g-firewall.service
+After=docker.service sim-g-firewall.service sim-g-postgres.service sim-g-gateway.service sim-g-release-switch.service
+
+[Service]
+Type=oneshot
+# Until 02:15, then at most a 15-minute rollback.
+TimeoutStartSec=80min
+ExecStart=/bin/bash /etc/sim-g/bin/sim-g-host-env.sh /etc/sim-g/bin/sim-g-release-window.sh watch

@@ -1,0 +1,10 @@
+# The weekly release window: Saturday 01:00 America/New_York (owner,
+# 2026-12-10). It deploys only what the preflight passed half an hour
+# earlier. A missed window is skipped, never run late.
+[Unit]
+Description=Weekly SIM-G release switch
+
+[Timer]
+OnCalendar=Sat *-*-* 01:00:00 America/New_York
+AccuracySec=1s
+Persistent=false
